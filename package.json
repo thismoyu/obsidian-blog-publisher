@@ -1,0 +1,21 @@
+{
+  "name": "blog-publisher",
+  "version": "1.1.1",
+  "private": true,
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "npm run check && esbuild src/main.ts --bundle --external:obsidian --format=cjs --target=es2022 --platform=browser --minify --legal-comments=eof --outfile=main.js",
+    "test": "npm run build && esbuild tests/publisher.test.ts --bundle --platform=node --outfile=.test.cjs && node .test.cjs && node tests/runtime.cjs",
+    "install:local": "npm test && node scripts/install-local.mjs"
+  },
+  "dependencies": {
+    "@lezer/markdown": "^1.4.0",
+    "yaml": "^2.8.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "esbuild": "^0.27.0",
+    "obsidian": "^1.11.4",
+    "typescript": "^5.9.2"
+  }
+}

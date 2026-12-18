@@ -1,0 +1,10 @@
+node_modules/
+/.test.cjs
+/main.js
+*.log
+
+# Obsidian stores settings, credentials and the publishing journal in the vault.
+.obsidian/
+data.json
+github-token.json
+state*.json

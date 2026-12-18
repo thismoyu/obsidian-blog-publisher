@@ -1,0 +1,24 @@
+.bp-modal {width:min(620px,94vw)}
+.bp-panel {overflow-wrap:anywhere}
+.bp-panel h4 {margin:1.3em 0 .45em}
+.bp-panel textarea {width:100%}
+.bp-panel .setting-item {margin-top:1em}
+.bp-target,.bp-info,.bp-warn {padding:12px 15px;border-radius:var(--radius-m);margin:12px 0;white-space:pre-line;line-height:1.65}
+.bp-target {background:rgba(var(--interactive-accent-rgb),.09);border:1px solid rgba(var(--interactive-accent-rgb),.18)}
+.bp-target strong {font-size:var(--font-ui-large)}
+.bp-target div {font-size:var(--font-ui-small);font-family:var(--font-monospace)}
+.bp-sub,.bp-panel small,.bp-info {font-size:var(--font-ui-small);color:var(--text-muted)}
+.bp-info {background:var(--background-secondary)}
+.bp-warn {color:var(--text-normal);background:rgba(var(--color-orange-rgb),.11);border-left:3px solid var(--color-orange)}
+.bp-row {padding:11px 0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;border-bottom:1px solid var(--background-modifier-border)}
+.bp-tabs {display:flex;gap:.5em;margin-bottom:12px;flex-wrap:wrap}
+.bp-settings .setting-item-control,.bp-panel .setting-item-control {flex-wrap:wrap;gap:7px}
+.bp-settings .bp-providers {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(148px,100%),1fr));flex-basis:min(316px,100%)}
+.bp-settings .bp-providers button {height:auto;min-height:var(--input-height);white-space:normal;overflow-wrap:anywhere;padding:6px}
+.bp-settings textarea {min-height:68px}
+.bp-settings .bp-more {border-top:1px solid var(--background-modifier-border)}
+.bp-settings .bp-more>summary {cursor:pointer;padding:12px 0;font-weight:var(--font-medium);color:var(--text-muted)}
+.bp-settings .bp-more>summary:hover,.bp-settings .bp-more[open]>summary {color:var(--text-normal)}
+.bp-settings .bp-more>.setting-item {padding-inline-start:1em}
+.bp-settings :is(input,textarea,select) {max-width:100%}
+@media(max-width:600px){.bp-settings .setting-item,.bp-panel .setting-item{flex-direction:column;align-items:stretch;gap:8px}.bp-settings .setting-item-control{justify-content:start}.bp-settings .bp-providers{flex-basis:auto}}
