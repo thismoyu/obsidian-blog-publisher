@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { parse } from 'yaml'
 import { base64, checkedGitToken, defaults, emptyState, from64, hash, isStorage, profile, utf8, type Http, type HttpRequest, type HttpResponse } from '../src/model'
-import { mentions, parseNote, render, resolveFile } from '../src/note'
+import { mentions, parseNote, prepareDraft, render, resolveFile } from '../src/note'
 import { plan, publish, type Services, type VaultPort } from '../src/publish'
 import { bedKey, fields, folderOf, imageUrl, lookup, uploader, validateBed } from '../src/images'
 import { objectUrls, signedHeaders, storageCredentials } from '../src/storage'
@@ -18,6 +19,34 @@ const keys={accessKeyId:'DEMOACCESS',secretAccessKey:'demo-secret',sessionToken:
 const account='ab'.repeat(16)
 const r2=()=>({...profile('r2','direct'),endpoint:account,bucket:'my-bucket',base:'https://img.example.org'})
 const s3=()=>({...profile('s3','direct'),bucket:'my-bucket'})
+
+const draftFields={title:'草稿: "笔记"',date:'2026-12-19',slug:'1797659446000'}
+test('drafts add missing properties to plain notes and preserve the body on repeated conversions',()=>{
+  const body='第一段\n---\n第二段\n![图](a.png)\n'
+  const result=prepareDraft(body,draftFields,defaults)
+  assert.ok(result.endsWith('\n---\n'+body))
+  assert.deepEqual(parse(result.split('\n---\n')[0]),{
+    ...draftFields,tags:[],summary:'',categories:['技术'],draft:true,publish:false
+  })
+  assert.equal(prepareDraft(result,{...draftFields,slug:'later'},defaults),result)
+  assert.throws(()=>parseNote(result,file,defaults,()=>null),/publish/)
+})
+test('drafts preserve existing YAML, comments, CRLF, custom flags and editor progress',()=>{
+  const header='---\r\ntitle: 原题\r\nstatus: evergreen\r\ntags: [cpp]\r\nslug: stable\r\ncategories: [编程]\r\nsummary: |\r\n  pending: false\r\n"pending": FALSE # old\r\npublic: false\r\n'
+  const flags={draftKey:'pending',publishKey:'public'}
+  const result=prepareDraft(header+'---\r\n原文',draftFields,flags)
+  assert.equal(result,header.replace('FALSE','true')+'date: 2026-12-19\r\n---\r\n原文')
+  assert.throws(()=>prepareDraft(result.replace('public: false','public: true'),draftFields,flags),/public/)
+})
+test('drafts reject published notes, maps, invalid flags and ambiguous front matter',()=>{
+  for(const yaml of ['publish: true','type: map','draft: "false"','publish: null','draft: true\ndraft: false','tags: [','- foo']){
+    assert.throws(()=>prepareDraft('---\n'+yaml+'\n---\n正文',draftFields,defaults))
+  }
+  assert.throws(()=>prepareDraft('---\n未闭合',draftFields,defaults),/分隔线/)
+  for(const key of ['','status','title','publish']){
+    assert.throws(()=>prepareDraft('正文',draftFields,{draftKey:key,publishKey:'publish'}),/字段/)
+  }
+})
 
 class Mock {
   remote=''

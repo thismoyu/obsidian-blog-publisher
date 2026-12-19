@@ -66,11 +66,13 @@ class PluginSettingTab {
   constructor(app){this.app=app}
 }
 class TFile{constructor(path,extension){this.path=path;this.extension=extension}}
+class MarkdownView {}
 function setup(requestUrl=()=>{network++;throw Error()}){
   const m={exports:{}}
   vm.runInNewContext(fs.readFileSync('main.js','utf8'),{
     module:m,require(name){assert.equal(name,'obsidian')
-      return {Plugin,PluginSettingTab,Modal,Setting,TFile,Notice:class {},requestUrl}
+      return {Plugin,PluginSettingTab,Modal,Setting,TFile,MarkdownView,Notice:class {},requestUrl,
+        moment:()=>({format:()=> '2026-12-19'})}
     },
     TextEncoder,TextDecoder,Blob,URL,crypto,structuredClone,setTimeout,clearTimeout,atob,btoa
   })
@@ -94,7 +96,7 @@ function setup(requestUrl=()=>{network++;throw Error()}){
 test('built plugin registers offline commands and renders all settings sections without secrets or HTTP',async()=>{
   const {plugin}=setup()
   await plugin.onload()
-  for(const id of ['publish-current','preview-current','history'])assert.ok(plugin.commands[id])
+  for(const id of ['publish-current','preview-current','history','prepare-draft'])assert.ok(plugin.commands[id])
   for(const tab of ['git','images','local']){
     plugin.tab.section=tab;plugin.tab.display()
     assert.ok(plugin.tab.containerEl.children.length>5)
@@ -106,6 +108,46 @@ test('built plugin registers offline commands and renders all settings sections 
   assert.equal(Modal.current.title,'发布预览')
   assert.ok(!JSON.stringify(Modal.current.contentEl).includes('确认发布'))
   assert.equal(writes+secrets+network,0)
+  plugin.onunload()
+})
+test('prepare-draft saves current edits, opens properties, and never publishes or overwrites a concurrent change',async()=>{
+  const {plugin,note}=setup()
+  await plugin.onload()
+  note.stat={ctime:Date.now()}
+  note.basename='Draft'
+  let text='未保存', saved=false, changes=0, conflict=false
+  const opened=[]
+  plugin.app.commands={executeCommandById:id=>opened.push(id)}
+  plugin.app.workspace.getActiveViewOfType=()=>({file:note,save:async()=>{
+    if(!saved)text='---\ntags: [camera]\nstatus: todo\n---\n新内容'
+    saved=true
+  }})
+  plugin.app.vault.read=async()=>text
+  plugin.app.vault.process=async(f,update)=>{
+    assert.equal(f,note)
+    if(conflict)text='并发编辑'
+    text=update(text)
+    changes++
+  }
+  const convert=plugin.commands['prepare-draft']
+  await convert()
+  assert.match(text,/draft: true/)
+  assert.match(text,/publish: false/)
+  assert.ok(text.startsWith('---\ntags: [camera]\nstatus: todo\n') && text.endsWith('\n---\n新内容'))
+  await convert()
+  assert.equal(changes,1)
+  assert.deepEqual(opened,['properties:open-local','properties:open-local'])
+  text='---\npublish: true\n---\n正文'
+  await convert()
+  assert.equal(text,'---\npublish: true\n---\n正文')
+  text='第二次编辑'
+  conflict=true
+  await convert()
+  assert.equal(text,'并发编辑')
+  assert.equal(changes,1)
+  assert.equal(opened.length,2)
+  assert.equal(writes+secrets+network,0)
+  assert.equal(plugin.running,false)
   plugin.onunload()
 })
 test('real cleanup adapter keeps other note and Canvas references, missing index and changed bytes',async()=>{
@@ -135,7 +177,7 @@ test('real cleanup adapter keeps other note and Canvas references, missing index
 test('reads and updates a dedicated plugin-local credential only on request',async()=>{
   const {plugin}=setup()
   const reads=[], disk=new Map()
-  const path='.obsidian/plugins/blog-publisher/github-token.json'
+  const path='.obsidian/plugins/'+manifest.id+'/github-token.json'
   disk.set(path,JSON.stringify({token:'mock-test-value'}))
   plugin.app.vault.adapter={
     exists:async key=>disk.has(key),
@@ -162,14 +204,14 @@ test('reads and updates a dedicated plugin-local credential only on request',asy
 })
 test('missing or invalid local credentials stop before network access with no fallback',async()=>{
   const {plugin}=setup()
-  plugin.manifest={...manifest,dir:'.custom/plugins/blog-publisher'}
+  plugin.manifest={...manifest,dir:'.custom/plugins/'+manifest.id}
   await plugin.onload()
   const paths=[]
   for(const raw of [undefined, '{bad-mock-value', '{"token":""}', '{"token":false}']){
     plugin.app.vault.adapter.read=async path=>{paths.push(path);return raw}
     await assert.rejects(plugin.validateGit(),e=>/GitHub Token/.test(e.message)&&!e.message.includes('bad-mock-value'))
   }
-  assert.ok(paths.length===4 && paths.every(p=>p==='.custom/plugins/blog-publisher/github-token.json'))
+  assert.ok(paths.length===4 && paths.every(p=>p==='.custom/plugins/'+manifest.id+'/github-token.json'))
   assert.equal(network+secrets,0)
   plugin.onunload()
 })
@@ -199,7 +241,7 @@ test('the recovery journal serializes concurrent saves and can recover a previou
   plugin.journal.data.cache.image='https://example.com/x.png'
   await Promise.all([plugin.journal.save(),plugin.journal.save(),plugin.journal.save()])
   assert.equal(disk.size,2)
-  disk.set('.obsidian/plugins/blog-publisher/state.json','{')
+  disk.set('.obsidian/plugins/'+manifest.id+'/state.json','{')
   plugin.journal.data.cache={}
   await plugin.journal.load()
   assert.equal(plugin.journal.data.cache.image,'https://example.com/x.png')

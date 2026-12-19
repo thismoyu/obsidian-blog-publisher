@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -11,10 +11,19 @@ if (!existsSync(config) || !lstatSync(config).isDirectory()) {
   throw new Error('请指定包含 .obsidian 目录的笔记库根目录。')
 }
 const plugins = join(config, 'plugins')
-const target = join(plugins, 'blog-publisher')
+const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'))
+if (typeof manifest.id !== 'string' || !/^[a-z][a-z0-9-]*$/.test(manifest.id)) throw new Error('插件 ID 无效。')
+const target = join(plugins, manifest.id)
 for (const dir of [plugins, target]) {
   if (!existsSync(dir)) mkdirSync(dir)
   if (!lstatSync(dir).isDirectory()) throw new Error('请检查插件目录 ' + dir)
+}
+
+const installed = join(target, 'manifest.json')
+if (existsSync(installed)) {
+  const previous = JSON.parse(readFileSync(installed, 'utf8'))
+  const legacy = previous.id === 'blog-publisher' && previous.author === 'Vault Tools'
+  if (previous.id !== manifest.id && !legacy) throw new Error('目标目录中已安装其他插件，无法覆盖。')
 }
 
 // Stage on the destination filesystem so each rename replaces a complete file.
@@ -28,4 +37,4 @@ try {
 } finally {
   rmSync(temp, { recursive: true, force: true })
 }
-console.log('Blog Publisher 已安装到 ' + target + '。请在 Obsidian 里重新加载插件。')
+console.log(manifest.name + ' 已安装到 ' + target + '。请在 Obsidian 里重新加载插件。')

@@ -1,7 +1,8 @@
-import { MarkdownView, Modal, Notice, Plugin, Setting, TFile, type App } from 'obsidian'
+import { MarkdownView, Modal, moment, Notice, Plugin, Setting, TFile, type App } from 'obsidian'
 import { GitHub } from './github'
 import { bedKey } from './images'
 import { check, checkedGitToken, defaults, describe, isStorage, Problem, profile, storedProfile, targetKey, type Profile, type Settings } from './model'
+import { prepareDraft } from './note'
 import { plan, publish, type Plan } from './publish'
 import { PublisherSettings } from './settings'
 import { http, Journal, VaultFiles } from './vault'
@@ -17,7 +18,7 @@ export class Panel extends Modal {
 }
 export function ask(app:App,question:string,action='确认并继续'){
   return new Promise<boolean>(resolve=>{
-    const modal=new Panel(app,'Blog Publisher · 确认操作')
+    const modal=new Panel(app,'Moyu Blog Publisher · 确认操作')
     modal.contentEl.createEl('p',{text:question})
     const bar=new Setting(modal.contentEl)
     bar.addButton(b=>b.setButtonText('取消').onClick(()=>modal.close()))
@@ -51,6 +52,7 @@ export default class BlogPublisher extends Plugin {
     try{await this.journal.load()}catch(e){this.blocked=describe(e);new Notice(this.blocked)}
     this.tab=new PublisherSettings(this.app,this)
     this.addSettingTab(this.tab)
+    this.addCommand({id:'prepare-draft',name:'转为博客草稿',icon:'file-pen-line',callback:()=>this.prepareCurrentDraft()})
     this.addCommand({id:'publish-current',name:'发布当前文章',icon:'upload-cloud',callback:()=>this.start(this.app.workspace.getActiveFile())})
     this.addCommand({id:'preview-current',name:'预览当前文章（离线）',icon:'eye',callback:()=>this.start(this.app.workspace.getActiveFile(),true)})
     this.addCommand({id:'history',name:'发布记录与继续处理',icon:'history',callback:()=>this.history()})
@@ -120,7 +122,34 @@ export default class BlogPublisher extends Plugin {
     this.tab.section=section
     const settings=(this.app as App & {setting?:{open():void;openTabById(id:string):void}}).setting
     if(settings?.open && settings.openTabById){settings.open();settings.openTabById(this.manifest.id)}
-    else new Notice('请打开「设置 → Blog Publisher」。')
+    else new Notice('请打开「设置 → '+this.manifest.name+'」。')
+  }
+  private async prepareCurrentDraft(){
+    if(this.running){new Notice('请等待当前任务完成后再转为草稿。');return}
+    const view=this.app.workspace.getActiveViewOfType(MarkdownView)
+    const file=view?.file
+    if(!file || file.extension!=='md' || file.path==='Welcome.md' || file.path.startsWith('Templates/')){
+      new Notice('请先打开要转为博客草稿的笔记。')
+      return
+    }
+    const {path,basename,stat}=file
+    this.running=true
+    try{
+      await view.save()
+      const text=await this.files.read(path)
+      check(this.alive && this.files.file(path)===file,'笔记已移动或关闭，请重新打开。')
+      const next=prepareDraft(text,{
+        title:basename, date:moment(stat.ctime).format('YYYY-MM-DD'), slug:String(Date.now())
+      },this.settings)
+      if(next!==text)await this.files.replace(path,text,next)
+      new Notice(next===text?'已是博客草稿，属性没有变化。':'已转为博客草稿，未发布。请核对文件属性。')
+      if(this.app.workspace.getActiveFile()===file){
+        const app=this.app as App & {commands?:{executeCommandById(id:string):boolean}}
+        app.commands?.executeCommandById('properties:open-local')
+      }
+    }catch(e){
+      new Notice(e instanceof Problem?e.message:'未能转换草稿，请检查笔记属性和保存状态。')
+    }finally{this.running=false}
   }
   async start(file:TFile|null,preview=false,resumeKey?:string){
     if(this.running){ new Notice('已有发布任务正在处理。');return }

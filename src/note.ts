@@ -1,5 +1,5 @@
 import { parser } from '@lezer/markdown'
-import { isMap, isScalar, parseDocument } from 'yaml'
+import { isMap, isScalar, parseDocument, stringify } from 'yaml'
 import { check, csv, Problem, type Settings, validPath } from './model'
 
 type Edit = { start: number; end: number; path: string; format: (url: string) => string }
@@ -45,6 +45,45 @@ function splitFront(text: string) {
   const doc = parseDocument(m[2], {prettyErrors: false})
   check(!doc.errors.length && isMap(doc.contents), '笔记属性有语法错误或重复键，无法发布。')
   return { doc, map: doc.contents, start: m[1].length, offset: m[0].length }
+}
+
+// Keep existing YAML (including comments and quoting) and the entire body intact.
+export function prepareDraft(text: string, fields: { title: string; date: string; slug: string },
+  {publishKey, draftKey}: Pick<Settings,'publishKey'|'draftKey'>) {
+  const fixed = {...fields, tags: [], categories: ['技术'], summary: ''}
+  const keys = [publishKey, draftKey]
+  check(publishKey !== draftKey && keys.every(k => k && k.trim() === k && !/[\r\n]/.test(k) &&
+    !Object.hasOwn(fixed,k) && !['type','status'].includes(k)), '请检查发布许可字段和草稿字段，避免与笔记属性重名。')
+
+  const match = frontRE.exec(text)
+  const header = match?.index === 0 ? match : null
+  check(header || !/^\uFEFF?[ \t]*---[ \t]*(?:\r?\n|$)/.test(text), '请先检查笔记开头的 YAML 分隔线。')
+  let yaml = header?.[2] ?? ''
+  const doc = parseDocument(yaml, {prettyErrors: false})
+  check(!doc.errors.length && (!doc.contents || isMap(doc.contents)), '请先检查笔记的 YAML 属性和重复键。')
+  check(doc.get('type') !== 'map', '知识地图无需转为博客草稿。')
+  check(doc.get(publishKey) !== true, '已勾选 '+publishKey+'，保留原有发布设置。')
+  for (const key of keys) {
+    check(!doc.has(key) || typeof doc.get(key) === 'boolean', '请先将 '+key+' 设为布尔值 true 或 false。')
+  }
+
+  const eol = text.includes('\r\n') ? '\r\n' : '\n'
+  const draft = doc.get(draftKey, true)
+  if (isScalar(draft) && draft.value === false) {
+    check(draft.range && !draft.anchor, '请先检查草稿字段的格式。')
+    yaml = yaml.slice(0,draft.range[0]) + 'true' + yaml.slice(draft.range[1])
+  }
+  const defaults = {...fixed, [draftKey]: true, [publishKey]: false}
+  const missing = Object.entries(defaults).filter(([key]) => !doc.has(key))
+  if (missing.length) {
+    yaml += stringify(Object.fromEntries(missing), {lineWidth: 0}).replace(/\n/g,eol)
+  }
+  const result = parseDocument(yaml, {prettyErrors: false})
+  check(!result.errors.length && result.get(draftKey) === true && result.get(publishKey) === false &&
+    missing.every(([key]) => result.has(key)), '无法安全补充草稿属性，请检查 YAML 格式。')
+  if (!header) return '---'+eol+yaml+'---'+eol+text
+  const start = header[1].length
+  return text.slice(0,start) + yaml + text.slice(start + header[2].length)
 }
 
 // Keep source offsets intact even across code fences and multiline Obsidian comments.

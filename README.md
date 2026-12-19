@@ -1,4 +1,4 @@
-# Blog Publisher
+# Moyu Blog Publisher
 
 在 Obsidian 里写作时，将图片保存在本地附件目录。点击发布后，插件把当前文章引用的图片上传到图床，再把文章提交到 GitHub。首次发布前会预览变更，远程内容核对通过后才回写本地链接。
 
@@ -6,17 +6,31 @@
 
 需要 Obsidian 1.11.4 或更高版本。日常使用无需 Node.js 或 npm。
 
-将构建好的 `main.js`、`manifest.json`、`styles.css` 和 `THIRD-PARTY-LICENSES.txt` 放进笔记库的 `.obsidian/plugins/blog-publisher/`，然后在第三方插件列表启用 **Blog Publisher**。从源码安装可使用下方的[本地安装命令](#开发与本地安装)。
+将构建好的 `main.js`、`manifest.json`、`styles.css` 和 `THIRD-PARTY-LICENSES.txt` 放进笔记库的 `.obsidian/plugins/thismoyu-blog-publisher/`，然后在第三方插件列表启用 **Moyu Blog Publisher**。从源码安装可使用下方的[本地安装命令](#开发与本地安装)。
 
 使用 Git 同步笔记时，请在插件目录的 `.gitignore` 中排除 `github-token.json` 和 `state*.json`。本地安装命令会在该文件缺失时创建它。
 
+### 从本地旧版升级
+
+从 1.2.0 开始，插件 ID 为 `thismoyu-blog-publisher`。社区目录中的 [Blog Publisher](https://community.obsidian.md/plugins/blog-publisher) 属于另一位作者。请从本仓库更新。
+
+1. 退出 Obsidian。确认旧目录 `blog-publisher` 内的清单作者为 `Vault Tools` 且是本项目的旧版本。将整个目录改名为 `thismoyu-blog-publisher`，保留配置和发布记录。若两个目录同时存在，先核对来源，避免覆盖。
+2. 运行[本地安装命令](#开发与本地安装)，重启 Obsidian 并启用 **Moyu Blog Publisher**。
+3. 将 Commander 和快捷键中的旧命令前缀改为 `thismoyu-blog-publisher:`。例如发布按钮绑定 `thismoyu-blog-publisher:publish-current`。原「笔记助手」的草稿命令现为 `thismoyu-blog-publisher:prepare-draft`，可停用旧助手。
+
+## 从笔记到草稿
+
+在普通笔记里运行 **Moyu Blog Publisher → 转为博客草稿**。命令只在本地补齐缺少的标题、日期、标签、网址短名、分类和摘要。默认标题取文件名，日期取文件创建日期，`slug` 使用时间戳，`categories` 默认为「技术」。可在文件属性中调整。
+
+默认草稿属性为 `draft: true` 和 `publish: false`。已勾选发布许可的笔记会跳过。命令使用设置中指定的字段名，保留原文、标签和写作进度，不上传图片或发布。定稿后再取消勾选草稿并勾选发布许可。
+
 ## 首次使用
 
-1. 重新加载 Obsidian，打开 **设置 → Blog Publisher → 图床管理**。
+1. 重新加载 Obsidian，打开 **设置 → Moyu Blog Publisher → 图床管理**。
 2. 编辑默认的 CloudFlare-ImgBed 配置，或新增 **通用 HTTP**、**Cloudflare R2**、**S3 兼容存储**。按需填写地址和认证信息，点击 **保存凭据**。
 3. 通用 HTTP 可用 **本地试解析** 检查返回值，R2 和 S3 可用 **预览地址** 离线核对路径。所有图床均可 **测试上传**，确认后会发送一张 1 像素 PNG，图片会留在选定图床上。切换图床时，在新配置上点击 **设为默认**。
 4. 在 **发布与 GitHub** 中填写仓库所有者、仓库名、分支和 GitHub Token，点击 **保存 Token**。**验证连接** 只读检查远程仓库、分支和相关资源的可访问性。实际写权限、合并规则和博客构建结果在发布时才能确认。
-5. 给允许发布的笔记设置布尔属性 `publish: true`。如果有 `draft` 字段，请设为 `false`。命令面板中的 **Blog Publisher → 预览当前文章（离线）** 可以在不联网、不读取任何密钥的情况下检查文章。
+5. 给允许发布的笔记设置布尔属性 `publish: true`。如果有 `draft` 字段，请设为 `false`。命令面板中的 **Moyu Blog Publisher → 预览当前文章（离线）** 可以在不联网、不读取任何密钥的情况下检查文章。
 
 默认发布到 `main` 分支的 `content/posts/原文件名.md`。`slug` 留给博客系统决定网址。没有本地图片时，图床配置可留空。
 
